@@ -1,0 +1,32 @@
+[project]
+name = "slang-adaptation"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Berlet Maxim", email = "berletmaximq@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+slang-adaptation = "slang_adaptation:main"
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest", "ipykernel", "nbconvert", "ruff"]
+analysis = ["networkx", "pandas", "numpy", "pyarrow", "matplotlib", "seaborn", "transformers<5", "sentencepiece", "sacremoses", "sentence-transformers<6", "torch", "tqdm"]
+
+[tool.uv]
+default-groups = ["dev", "analysis"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
