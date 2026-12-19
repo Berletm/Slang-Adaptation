@@ -3,6 +3,7 @@
 import pandas as pd
 import torch
 from huggingface_hub import snapshot_download
+from tqdm import tqdm
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 
@@ -111,11 +112,17 @@ def batch(tok, pairs, length, device):
 
 
 @torch.inference_mode()
-def translate(model, tok, texts, cfg):
+def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
     batch_size = cfg.batch_size
     tok.padding_side = "left"
     model.eval()
-    for start in range(0, len(texts), batch_size):
+    for start in tqdm(
+        range(0, len(texts), batch_size),
+        desc=desc,
+        unit="batch",
+        disable=not show_progress,
+        mininterval=1,
+    ):
         prompts = [prompt(tok, text, cfg) for text in texts[start : start + batch_size]]
         x = tok(
             prompts, return_tensors="pt", padding=True, add_special_tokens=False

@@ -78,7 +78,8 @@ def main():
         print(pd.read_json(run / "memory.json").to_string(index=False))
     else:
         print("TensorBoard", run / cfg.tensorboard_dir)
-        print("Лучший адаптер", run / "best")
+        if (run / "best").exists():
+            print("Лучший адаптер", run / "best")
 
 
 if __name__ == "__main__":

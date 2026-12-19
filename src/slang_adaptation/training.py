@@ -1,13 +1,16 @@
 """Distributed LoRA training with token-weighted losses and TensorBoard."""
 
+import csv
 from contextlib import nullcontext
 from itertools import batched
+from math import ceil
 from pathlib import Path
 
 import torch
 import torch.distributed as dist
 from omegaconf import OmegaConf
 from torch.nn.parallel import DistributedDataParallel
+from tqdm import tqdm
 
 from . import hymt
 
@@ -105,12 +108,65 @@ def wrap(model):
 
 
 def predictions(model, tok, val, cfg, rank, world):
-    local = list(hymt.translate(model, tok, val.en.iloc[rank::world].tolist(), cfg))
+    local = list(
+        hymt.translate(
+            model,
+            tok,
+            val.en.iloc[rank::world].tolist(),
+            cfg,
+            desc="Validation · translation",
+            show_progress=rank == 0,
+        )
+    )
     if world == 1:
         return local
     shards = [None] * world
     dist.all_gather_object(shards, local)
     return [shards[i % world][i // world] for i in range(len(val))]
+
+
+def epoch_schedule(epoch, cfg):
+    if any(
+        type(n) is not int or n < 1
+        for n in (cfg.val_every_n_epochs, cfg.save_every_n_epochs)
+    ):
+        raise ValueError("Validation and save intervals must be positive integers")
+    return epoch % cfg.val_every_n_epochs == 0, epoch % cfg.save_every_n_epochs == 0
+
+
+def save_adapter(model, tok, path):
+    model.save_pretrained(path)
+    tok.save_pretrained(path)
+    print("Saved adapter", path, flush=True)
+
+
+def plot_losses(run, history):
+    from matplotlib.figure import Figure
+    from matplotlib.ticker import MaxNLocator
+
+    with (run / "loss.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["epoch", "train_loss", "val_loss"])
+        writer.writerows(history)
+    fig = Figure(figsize=(8, 4), layout="constrained")
+    ax = fig.subplots()
+    ax.plot(
+        [e for e, _, _ in history],
+        [loss for _, loss, _ in history],
+        "o-",
+        label="Train loss",
+    )
+    valid = [(e, loss) for e, _, loss in history if loss is not None]
+    if valid:
+        ax.plot(*zip(*valid), "s--", label="Validation loss", color="tab:orange")
+    ax.set(xlabel="Epoch", ylabel="Loss per target token", title="HY-MT · LoRA")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.grid(alpha=0.2)
+    ax.legend()
+    temp = run / "loss.tmp"
+    fig.savefig(temp, format="png", dpi=120)
+    temp.replace(run / "loss.png")
+    print(f"LOSS_PLOT={run / 'loss.png'}", flush=True)
 
 
 def fit(model, tok, train, val, cfg, run):
@@ -141,15 +197,27 @@ def fit(model, tok, train, val, cfg, run):
     previous = snapshot(model)
     step = 0
     best = -1
+    history = []
     with (
         SummaryWriter(str(run / cfg.tensorboard_dir)) if rank == 0 else nullcontext()
     ) as writer:
         for epoch in range(1, cfg.epochs + 1):
+            validate, save = epoch_schedule(epoch, cfg)
             order = sample_order(weights, cfg.seed + epoch, rank, world)
             wrapped.train()
             total = tokens = 0
             microbatches = batches(tok, pairs, order, cfg, device)
-            for window in batched(microbatches, cfg.gradient_accumulation_steps):
+            progress = tqdm(
+                batched(microbatches, cfg.gradient_accumulation_steps),
+                total=ceil(
+                    len(order) / (cfg.batch_size * cfg.gradient_accumulation_steps)
+                ),
+                desc=f"Train {epoch}/{cfg.epochs}",
+                unit="step",
+                disable=rank != 0,
+                mininterval=1,
+            )
+            for window in progress:
                 loss, norm, count = update(wrapped, window, opt, scaler, cfg)
                 step += 1
                 if writer:
@@ -157,33 +225,53 @@ def fit(model, tok, train, val, cfg, run):
                     writer.add_scalar("step/grad_norm_before_clip", norm, step)
                 total += loss * count
                 tokens += count
+                if rank == 0:
+                    progress.set_postfix(
+                        loss=f"{loss:.4f}", avg=f"{total / tokens:.4f}", refresh=False
+                    )
             current = snapshot(model)
             delta = relative_change(previous, current)
             previous = current
-            valid_loss = validation_loss(
-                model,
-                batches(tok, valid, range(rank, len(valid), world), cfg, device),
-                scaler.is_enabled(),
-            )
-            preds = predictions(model, tok, val, cfg, rank, world)
-            if rank != 0:
-                continue
-            score = BLEU().corpus_score(preds, [val.ru.tolist()]).score
-            values = {
-                "train_loss": total / tokens,
-                "val_loss": valid_loss,
-                "relative_parameter_change": delta,
-                "val_bleu": score,
-            }
-            for tag, value in values.items():
-                writer.add_scalar("epoch/" + tag, value, epoch)
-            writer.flush()
-            print(epoch, values, flush=True)
-            if score > best:
-                best = score
-                model.save_pretrained(run / "best")
-                tok.save_pretrained(run / "best")
-                val.assign(prediction=preds).to_csv(run / "validation.csv", index=False)
+            if rank == 0 and save:
+                save_adapter(model, tok, run / f"checkpoint-epoch-{epoch:04d}")
+            values = {"train_loss": total / tokens, "relative_parameter_change": delta}
+            if validate:
+                indices = range(rank, len(valid), world)
+                valid_loss = validation_loss(
+                    model,
+                    tqdm(
+                        batches(tok, valid, indices, cfg, device),
+                        total=ceil(len(indices) / cfg.batch_size),
+                        desc=f"Validation {epoch}/{cfg.epochs} · loss",
+                        unit="batch",
+                        disable=rank != 0,
+                        mininterval=1,
+                    ),
+                    scaler.is_enabled(),
+                )
+                preds = predictions(model, tok, val, cfg, rank, world)
+                if rank == 0:
+                    score = BLEU().corpus_score(preds, [val.ru.tolist()]).score
+                    values.update(val_loss=valid_loss, val_bleu=score)
+                    if score > best:
+                        best = score
+                        save_adapter(model, tok, run / "best")
+                        val.assign(prediction=preds).to_csv(
+                            run / "validation.csv", index=False
+                        )
+            if rank == 0:
+                if epoch == cfg.epochs and not save and not validate:
+                    save_adapter(model, tok, run / "last")
+                for tag, value in values.items():
+                    writer.add_scalar("epoch/" + tag, value, epoch)
+                writer.flush()
+                print(epoch, values, flush=True)
+                history.append((epoch, values["train_loss"], values.get("val_loss")))
+                plot_losses(run, history)
+            if world > 1:
+                dist.barrier(
+                    device_ids=[device.index] if device.type == "cuda" else None
+                )
     return best
 
 

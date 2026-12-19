@@ -60,3 +60,9 @@ uv run python scripts/audit_hymt.py
 ```bash
 uv run --with-requirements requirements-hymt.txt python -m torch.distributed.run --standalone --nproc-per-node=2 tests/ddp_check.py
 ```
+
+### Прогресс и интервалы
+
+`model.val_every_n_epochs=5` запускает расчёт validation loss и SacreBLEU на каждой пятой эпохе. `model.save_every_n_epochs=10` независимо сохраняет адаптер и токенизатор в `checkpoint-epoch-XXXX`. Каталог `best` обновляется при улучшении BLEU. Если последняя эпоха не совпала ни с одним интервалом, создаётся `last`. Сохраняются веса LoRA и токенизатор, без состояния оптимизатора. При стандартных пяти эпохах ожидается один замер BLEU и каталог best.
+
+Индикаторы tqdm показывают шаги оптимизатора, расчёт loss и перевод батчей. При DDP вывод идёт с rank 0. После каждой эпохи ноутбук обновляет график. В каталоге запуска сохраняются loss.png и loss.csv, значения validation loss между измерениями остаются пустыми.

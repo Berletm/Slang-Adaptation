@@ -52,6 +52,8 @@ def test_tiny_hymt(tmp_path):
 
     assert relative_change(torch.tensor([3.0, 4.0]), torch.tensor([6.0, 8.0])) == 1
     cfg.epochs = 2
+    cfg.val_every_n_epochs = 2
+    cfg.save_every_n_epochs = 1
     cfg.clip_grad_norm = 1e-6
     run = tmp_path / "test_run"
     fit(model, tok, df.assign(sample_weight=1.0), df, cfg, run)
@@ -65,8 +67,14 @@ def test_tiny_hymt(tmp_path):
         "epoch/relative_parameter_change",
     ]:
         values = log.Scalars(tag)
-        assert [v.step for v in values] == [1, 2]
+        assert [v.step for v in values] == (
+            [2] if tag.startswith("epoch/val_") else [1, 2]
+        )
         assert all(torch.isfinite(torch.tensor(v.value)) for v in values)
     assert log.Scalars("step/grad_norm_before_clip")[0].value > cfg.clip_grad_norm
     assert all(v.value > 0 for v in log.Scalars("epoch/relative_parameter_change"))
     assert (run / "best/adapter_config.json").exists()
+    assert (run / "checkpoint-epoch-0001/adapter_config.json").exists()
+    assert (run / "checkpoint-epoch-0002/adapter_config.json").exists()
+    assert (run / "loss.png").is_file()
+    assert pd.read_csv(run / "loss.csv").val_loss.isna().tolist() == [True, False]

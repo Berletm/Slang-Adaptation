@@ -19,7 +19,10 @@ def check():
     assert dist.get_world_size() == 2
     torch.manual_seed(42)
     cfg = compose_config(
-        "model.batch_size=1", "model.epochs=2", "model.max_new_tokens=2"
+        "model.batch_size=1",
+        "model.epochs=2",
+        "model.val_every_n_epochs=1",
+        "model.max_new_tokens=2",
     ).model
     path = hymt.assets(cfg)
     tok = AutoTokenizer.from_pretrained(path)

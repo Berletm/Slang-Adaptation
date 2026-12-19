@@ -14,6 +14,8 @@ lora:
   dropout: 0.05
   targets: [q_proj, v_proj]
 epochs: 5
+val_every_n_epochs: 5
+save_every_n_epochs: 10
 clip_grad_norm: 1.0
 tensorboard_dir: tensorboard
 world_size: 2
