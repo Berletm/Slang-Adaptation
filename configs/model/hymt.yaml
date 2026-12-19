@@ -3,7 +3,8 @@ revision: dbad03788f49709801014c95d481a514c272ca52
 instruction: "Translate the following segment into Russian, without additional explanation.\n\n"
 seed: ${seed}
 mode: smoke
-batch_size: 2
+batch_size: 8
+gradient_accumulation_steps: 4
 max_length: 672
 max_new_tokens: 512
 learning_rate: 0.0001

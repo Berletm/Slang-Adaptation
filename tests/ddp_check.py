@@ -18,7 +18,9 @@ def check():
     rank = dist.get_rank()
     assert dist.get_world_size() == 2
     torch.manual_seed(42)
-    cfg = compose_config("model.epochs=2", "model.max_new_tokens=2").model
+    cfg = compose_config(
+        "model.batch_size=1", "model.epochs=2", "model.max_new_tokens=2"
+    ).model
     path = hymt.assets(cfg)
     tok = AutoTokenizer.from_pretrained(path)
     conf = AutoConfig.from_pretrained(path)
@@ -41,7 +43,7 @@ def check():
             "ru": ["Тест", "Привет", "Предложение подлиннее"],
         }
     )
-    train = val.assign(sample_weight=[1.0, 1.0, 2.0])
+    train = val.assign(sample_weight=[2.0, 2.0, 4.0])
     weights = torch.tensor(train.sample_weight.to_numpy())
     assert sample_order(weights, 1, 1, 2) == sample_order(weights, 1, 0, 1)[1::2]
     with tempfile.TemporaryDirectory() as tmp:

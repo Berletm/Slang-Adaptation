@@ -1,13 +1,13 @@
 """Distributed LoRA training with token-weighted losses and TensorBoard."""
 
 from contextlib import nullcontext
+from itertools import batched
 from pathlib import Path
 
 import torch
 import torch.distributed as dist
 from omegaconf import OmegaConf
 from torch.nn.parallel import DistributedDataParallel
-from torch.utils.tensorboard import SummaryWriter
 
 from . import hymt
 
@@ -35,19 +35,30 @@ def batches(tokenizer, pairs, indexes, cfg, device):
         yield hymt.batch(tokenizer, group, length, device)
 
 
-def update(model, inputs, opt, scaler, cfg):
+def update(model, window, opt, scaler, cfg):
+    """One optimizer step over the actual target tokens on all ranks."""
     opt.zero_grad(set_to_none=True)
-    with torch.autocast("cuda", dtype=torch.float16, enabled=scaler.is_enabled()):
-        loss = model(**inputs).loss
-    if not torch.isfinite(loss):
-        raise RuntimeError("Non-finite training loss")
-    count = (inputs["labels"] != -100).sum()
-    stats = torch.stack((loss.detach().float() * count, count.float()))
+    counts = torch.stack([(x["labels"] != -100).sum() for x in window])
+    tokens = counts.sum().float()
     world = dist.get_world_size() if dist.is_initialized() else 1
     if world > 1:
-        dist.all_reduce(stats)
-    # DDP averages gradients across ranks. Weight each rank by its target tokens.
-    scaler.scale(loss * (world * count / stats[1])).backward()
+        dist.all_reduce(tokens)
+    total = torch.zeros_like(tokens)
+    for i, inputs in enumerate(window):
+        sync = world == 1 or i == len(window) - 1
+        # Both forward and backward must be inside no_sync.
+        with nullcontext() if sync else model.no_sync():
+            with torch.autocast(
+                "cuda", dtype=torch.float16, enabled=scaler.is_enabled()
+            ):
+                loss = model(**inputs).loss
+            if not torch.isfinite(loss):
+                raise RuntimeError("Non-finite training loss")
+            total += loss.detach().float() * counts[i]
+            # DDP averages gradients across ranks on the final backward.
+            scaler.scale(loss.float() * (world * counts[i] / tokens)).backward()
+    if world > 1:
+        dist.all_reduce(total)
     scaler.unscale_(opt)
     # clip_grad_norm_ returns the total norm before modifying the gradients.
     norm = torch.nn.utils.clip_grad_norm_(
@@ -55,7 +66,7 @@ def update(model, inputs, opt, scaler, cfg):
     )
     scaler.step(opt)
     scaler.update()
-    return (stats[0] / stats[1]).item(), norm.item(), int(stats[1].item())
+    return (total / tokens).item(), norm.item(), int(tokens.item())
 
 
 @torch.no_grad()
@@ -104,6 +115,7 @@ def predictions(model, tok, val, cfg, rank, world):
 
 def fit(model, tok, train, val, cfg, run):
     from sacrebleu.metrics import BLEU
+    from torch.utils.tensorboard import SummaryWriter
 
     run = Path(run)
     rank = dist.get_rank() if dist.is_initialized() else 0
@@ -111,7 +123,10 @@ def fit(model, tok, train, val, cfg, run):
     if rank == 0:
         run.mkdir(parents=True, exist_ok=False)
         OmegaConf.save(cfg, run / "model.yaml", resolve=True)
-        print(f"Global batch: {world * cfg.batch_size}", flush=True)
+        print(
+            f"Effective batch: {world * cfg.batch_size * cfg.gradient_accumulation_steps}",
+            flush=True,
+        )
     wrapped = wrap(model)
     torch.manual_seed(cfg.seed + rank)
     device = model.device
@@ -133,8 +148,9 @@ def fit(model, tok, train, val, cfg, run):
             order = sample_order(weights, cfg.seed + epoch, rank, world)
             wrapped.train()
             total = tokens = 0
-            for inputs in batches(tok, pairs, order, cfg, device):
-                loss, norm, count = update(wrapped, inputs, opt, scaler, cfg)
+            microbatches = batches(tok, pairs, order, cfg, device)
+            for window in batched(microbatches, cfg.gradient_accumulation_steps):
+                loss, norm, count = update(wrapped, window, opt, scaler, cfg)
                 step += 1
                 if writer:
                     writer.add_scalar("step/train_loss", loss, step)
@@ -174,17 +190,21 @@ def fit(model, tok, train, val, cfg, run):
 def smoke(model, tok, df, cfg, rank, world):
     device = model.device
     wrapped = wrap(model)
+    size = cfg.batch_size * cfg.gradient_accumulation_steps
     pairs = sorted(hymt.encode_pairs(tok, df, cfg), key=lambda p: -len(p[0]))[
         rank::world
-    ][: cfg.batch_size]
-    if len(pairs) != cfg.batch_size:
+    ][:size]
+    if size < 1 or len(pairs) != size:
         raise ValueError("Not enough examples")
-    inputs = hymt.batch(tok, pairs, cfg.max_length, device)
+    window = [
+        hymt.batch(tok, group, cfg.max_length, device)
+        for group in batched(pairs, cfg.batch_size)
+    ]
     opt = torch.optim.AdamW(
         [p for p in model.parameters() if p.requires_grad], lr=cfg.learning_rate
     )
     loss, norm, _ = update(
-        wrapped, inputs, opt, torch.amp.GradScaler("cuda", init_scale=128.0), cfg
+        wrapped, window, opt, torch.amp.GradScaler("cuda", init_scale=128.0), cfg
     )
     if not norm:
         raise RuntimeError("Zero gradients")
@@ -192,7 +212,9 @@ def smoke(model, tok, df, cfg, rank, world):
     return {
         "rank": rank,
         "gpu": torch.cuda.get_device_name(device),
-        "global_batch": world * cfg.batch_size,
+        "global_batch": world * size,
+        "batch_per_gpu": cfg.batch_size,
+        "gradient_accumulation_steps": cfg.gradient_accumulation_steps,
         "length": cfg.max_length,
         "loss": loss,
         "gradient_norm_before_clip": norm,
