@@ -1,0 +1,11 @@
+defaults:
+  - data: audit
+  - model: hymt
+  - _self_
+
+seed: 42
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: reports/runs/${now:%Y-%m-%d}/${now:%H-%M-%S}

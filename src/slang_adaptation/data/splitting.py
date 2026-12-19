@@ -17,7 +17,10 @@ def split(x, cfg):
         .sort_values(ascending=False, kind="stable")
         .index
     )
-    target = np.outer([0.9, 0.05, 0.05], sizes.sum().to_numpy())
+    val, test = cfg.validation_fraction, cfg.test_fraction
+    if not (val > 0 and test > 0 and val + test < 1 and cfg.subtitle_weight > 0):
+        raise ValueError("Invalid split fractions or subtitle weight")
+    target = np.outer([1 - val - test, val, test], sizes.sum().to_numpy())
     denominator = np.maximum(sizes.sum().to_numpy(), 1)
     assigned = {}
     for k, n in zip(order, sizes.loc[order].to_numpy()):

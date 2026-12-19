@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from slang_adaptation.config import ROOT, Settings
+from slang_adaptation.config import ROOT, compose_config
 from slang_adaptation.data.analysis import describe, overlaps
 from slang_adaptation.data.loading import load
 from slang_adaptation.data.normalization import normalize
@@ -10,7 +10,7 @@ from slang_adaptation.data.quality import apply_review, flag
 from slang_adaptation.data.semantic import vectors
 from slang_adaptation.data.splitting import split
 
-CFG = Settings()
+CFG = compose_config().data
 
 
 def example():
@@ -196,3 +196,11 @@ def test_processed_integrity():
     for col in ("en_key", "ru_key"):
         assert x[col].nunique() == sum(d[col].nunique() for d in parts.values())
     assert not x.duplicated(["en_key", "ru_key"]).any()
+
+
+def test_hydra_overrides():
+    cfg = compose_config("seed=17", "data.subtitle_weight=3", "model.lora.rank=8")
+    assert cfg.data.seed == cfg.model.seed == 17
+    assert cfg.data.subtitle_weight == 3
+    assert cfg.model.lora.rank == 8
+    assert compose_config().model.lora.rank == 16

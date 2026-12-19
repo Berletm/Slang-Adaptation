@@ -98,7 +98,7 @@ def truncation(x):
     return pd.DataFrame(rows)
 
 
-def semantic_sample(x, seed):
+def semantic_sample(x, cfg):
     z = x.assign(
         band=pd.cut(
             x.similarity_score,
@@ -108,14 +108,19 @@ def semantic_sample(x, seed):
     )
     return pd.concat(
         [
-            d.sample(min(20, len(d)), random_state=seed)
+            d.sample(min(cfg.sample_per_band, len(d)), random_state=cfg.seed)
             for _, d in z.groupby(["source", "band"], observed=True)
         ]
     )[["id", "source", "band", "en", "ru", "similarity_score"]]
 
 
 def flag_counts(x):
-    return x.quality_flags.str.get_dummies(sep="|").groupby(x.source).sum().T
+    return (
+        x.quality_flags.str.get_dummies(sep="|")
+        .groupby(x.source)
+        .sum()
+        .T.rename(index={"": "unflagged"})
+    )
 
 
 def summary(x):

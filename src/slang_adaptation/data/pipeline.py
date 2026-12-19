@@ -1,8 +1,8 @@
 import hashlib
 import json
-from dataclasses import asdict
 
 import pandas as pd
+from omegaconf import OmegaConf
 
 from ..config import ROOT, SOURCES
 from .analysis import describe, truncation
@@ -56,7 +56,7 @@ def prepare(x, cfg):
         + [review, ROOT / "uv.lock"]
     )
     manifest = {
-        "config": asdict(cfg),
+        "config": OmegaConf.to_container(cfg, resolve=True),
         "models": json.loads((ROOT / ".cache/revisions.json").read_text()),
         "sha256": {str(p.relative_to(ROOT)): digest(p) for p in files},
     }

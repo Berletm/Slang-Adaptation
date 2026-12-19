@@ -28,3 +28,17 @@ uv run pytest -q
 ## Первый локальный прогон
 
 Из 14 994 пар в предварительный корпус вошли 11 398, ещё 3 596 отложены. Train содержит 10 258 пар, validation и test по 570. Совпадений по нормализованным EN и RU между выборками нет. При весе субтитров ×2 их ожидаемая доля достигает 46,33% примеров и 18,46% целевых токенов MarianMT. Это результаты автоматического отбора. Ручная оценка качества остаётся отдельной задачей.
+
+## Hydra и HY-MT
+
+Общие параметры находятся в [конфигурации Hydra](src/slang_adaptation/conf/config.yaml), правила отбора в [data/audit](src/slang_adaptation/conf/data/audit.yaml), параметры переводчика в [model/hymt](src/slang_adaptation/conf/model/hymt.yaml). В ноутбуках задавайте изменения через список OVERRIDES. В CLI доступны, например, следующие команды.
+
+```bash
+uv run slang-adaptation --cfg job --resolve
+uv run slang-adaptation data.subtitle_weight=2 seed=42
+uv run python scripts/audit_hymt.py
+```
+
+Аудит загружает только конфигурацию и токенизатор [HY-MT1.5-1.8B](https://huggingface.co/tencent/HY-MT1.5-1.8B). Ревизия закреплена в Hydra. Вход включает шаблон чата, инструкцию и английский текст. Цель содержит русский ответ и EOS. Из 10 258 тренировочных пар 30 длиннее 512 токенов. Максимум 646. Для проверки выбрана длина 672.
+
+[Ноутбук HY-MT](notebooks/03_hymt_baseline.ipynb) предназначен для будущего запуска на T4. Сначала проверьте применимость [лицензии Tencent](https://huggingface.co/tencent/HY-MT1.5-1.8B/blob/main/License.txt) к региону выполнения. Режим smoke измеряет память одного шага обучения без сохранения весов. После перезапуска ядра model.mode=baseline оценит исходную модель на validation. Для локального теста уменьшенной архитектуры после загрузки токенизатора выполните `uv run --with-requirements requirements-hymt.txt pytest tests/test_hymt.py`.
