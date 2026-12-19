@@ -1,0 +1,10 @@
+sources:
+  dvach_extended: 2ch_dataset.csv
+  dvach_original: translated.csv
+  opensubtitles: filtered_subtitles.csv
+marian:
+  name: Helsinki-NLP/opus-mt-en-ru
+  revision: bb09c99d180016eac6819df3dae68edb1690fdee
+labse:
+  name: sentence-transformers/LaBSE
+  revision: 836121a0533e5664b21c7aacc5d22951f2b8b25b

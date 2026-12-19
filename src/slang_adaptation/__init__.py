@@ -3,10 +3,10 @@
 import hydra
 from omegaconf import DictConfig
 
+from .config import ROOT
 
-@hydra.main(
-    version_base="1.3", config_path="pkg://slang_adaptation.conf", config_name="config"
-)
+
+@hydra.main(version_base="1.3", config_path=str(ROOT / "configs"), config_name="config")
 def main(cfg: DictConfig):
     from .data.pipeline import analyze, prepare
 

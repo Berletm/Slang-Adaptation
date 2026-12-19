@@ -110,57 +110,6 @@ def batch(tok, pairs, length, device):
     }
 
 
-def smoke(df, cfg):
-    """Measure a real update including optimizer states. No weights are saved."""
-    if not torch.cuda.is_available():
-        raise RuntimeError("Run on a CUDA device")
-    device = torch.device("cuda:0")
-    microbatch = cfg.batch_size
-    torch.manual_seed(cfg.seed)
-    torch.cuda.reset_peak_memory_stats(device)
-    tok = AutoTokenizer.from_pretrained(cfg.name, revision=cfg.revision)
-    pairs = sorted(
-        (p for p in encode_pairs(tok, df, cfg) if len(p[0]) <= cfg.max_length),
-        key=lambda p: -len(p[0]),
-    )[:microbatch]
-    if len(pairs) != microbatch:
-        raise ValueError("Not enough examples")
-    model = attach(
-        AutoModelForCausalLM.from_pretrained(
-            cfg.name, revision=cfg.revision, dtype=torch.float16, device_map={"": 0}
-        ),
-        cfg,
-    )
-    model.print_trainable_parameters()
-    opt = torch.optim.AdamW(
-        [p for p in model.parameters() if p.requires_grad], lr=cfg.learning_rate
-    )
-    scaler = torch.amp.GradScaler("cuda", init_scale=128.0)
-    with torch.autocast("cuda", dtype=torch.float16):
-        loss = model(**batch(tok, pairs, cfg.max_length, device)).loss
-    if not torch.isfinite(loss):
-        raise RuntimeError("Non-finite loss")
-    scaler.scale(loss).backward()
-    scaler.unscale_(opt)
-    norm = torch.nn.utils.clip_grad_norm_(
-        model.parameters(), 1.0, error_if_nonfinite=True
-    )
-    if not norm.item():
-        raise RuntimeError("Zero gradients")
-    scaler.step(opt)
-    scaler.update()
-    torch.cuda.synchronize(device)
-    return {
-        "gpu": torch.cuda.get_device_name(device),
-        "batch": microbatch,
-        "length": cfg.max_length,
-        "loss": loss.item(),
-        "peak_allocated_GiB": torch.cuda.max_memory_allocated(device) / 2**30,
-        "peak_reserved_GiB": torch.cuda.max_memory_reserved(device) / 2**30,
-        "total_GiB": torch.cuda.get_device_properties(device).total_memory / 2**30,
-    }
-
-
 @torch.inference_mode()
 def translate(model, tok, texts, cfg):
     batch_size = cfg.batch_size

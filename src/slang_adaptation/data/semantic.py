@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 
 import numpy as np
-from tqdm.auto import tqdm
+from tqdm import tqdm
 
 from ..config import LABSE, ROOT
 from .tokenization import local_model
@@ -24,7 +24,11 @@ def vectors(texts, model, path, batch):
             for k, v, c in db.execute("SELECT * FROM embeddings")
         }
         missing = sorted((s for s, k in keys.items() if k not in cached), key=len)
-        for start in tqdm(range(0, len(missing), 256), desc="LaBSE"):
+        if not missing:
+            print(f"LaBSE: все {len(keys)} текстов найдены в кеше")
+        for start in tqdm(
+            range(0, len(missing), 256), desc="LaBSE", disable=not missing
+        ):
             part = missing[start : start + 256]
             lengths = model.tokenizer(part, truncation=False, verbose=False)[
                 "input_ids"

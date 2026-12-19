@@ -1,4 +1,4 @@
-"""Execute local notebooks and save rendered copies outside version control."""
+"""Execute local notebooks in place and keep copies in reports."""
 
 import os
 
@@ -20,5 +20,10 @@ for path in sorted((ROOT / "notebooks").glob("0[12]_*.ipynb")):
         resources={"metadata": {"path": str(path.parent)}},
     )
     client.execute()
+    nbformat.validate(book)
+    # Replace the source only after all cells succeed.
+    temp = path.with_suffix(".tmp")
+    nbformat.write(book, temp)
+    temp.replace(path)
     nbformat.write(book, out / path.name)
     print("OK", flush=True)

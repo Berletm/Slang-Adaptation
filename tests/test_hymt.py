@@ -1,11 +1,12 @@
 import pandas as pd
 import pytest
+import torch
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 from slang_adaptation import hymt as hy
 
 
-def test_tiny_hymt():
+def test_tiny_hymt(tmp_path):
     pytest.importorskip("peft")
     from sacrebleu.metrics import BLEU
 
@@ -44,3 +45,28 @@ def test_tiny_hymt():
     assert hy.metrics(df.assign(prediction=df.ru), BLEU(), cfg).iloc[
         0
     ].bleu == pytest.approx(100.0)
+
+    from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
+    from slang_adaptation.training import fit, relative_change
+
+    assert relative_change(torch.tensor([3.0, 4.0]), torch.tensor([6.0, 8.0])) == 1
+    cfg.epochs = 2
+    cfg.clip_grad_norm = 1e-6
+    run = tmp_path / "test_run"
+    fit(model, tok, df.assign(sample_weight=1.0), df, cfg, run)
+    log = EventAccumulator(str(run / cfg.tensorboard_dir)).Reload()
+    for tag in [
+        "step/train_loss",
+        "step/grad_norm_before_clip",
+        "epoch/train_loss",
+        "epoch/val_loss",
+        "epoch/val_bleu",
+        "epoch/relative_parameter_change",
+    ]:
+        values = log.Scalars(tag)
+        assert [v.step for v in values] == [1, 2]
+        assert all(torch.isfinite(torch.tensor(v.value)) for v in values)
+    assert log.Scalars("step/grad_norm_before_clip")[0].value > cfg.clip_grad_norm
+    assert all(v.value > 0 for v in log.Scalars("epoch/relative_parameter_change"))
+    assert (run / "best/adapter_config.json").exists()

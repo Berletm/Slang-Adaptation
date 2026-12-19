@@ -15,7 +15,7 @@ uv run pytest -q
 
 Первая команда ставит зависимости с CPU-сборкой torch. Вторая скачивает фиксированные ревизии токенизатора MarianMT и LaBSE. После этого обработка работает локально. Веса переводчика не загружаются. Для CUDA потребуется совместимая сборка PyTorch в отдельном окружении. Для интерактивного просмотра выберите ядро проекта и выполните [анализ](notebooks/01_eda.ipynb), затем [подготовку](notebooks/02_data_preparation.ipynb). Для сборки только таблиц используйте `uv run slang-adaptation`.
 
-Копии ноутбуков с результатами находятся в `reports/notebooks`, графики в `reports/figures`, статистика, контрольные суммы и параметры в `reports/statistics`. Сохраняйте эти файлы локально, в них встречаются исходные тексты. Кеш LaBSE в `data/interim/embeddings` пополняется после каждого блока из 256 уникальных текстов.
+Выводы сохраняются прямо в исходных ноутбуках после успешного выполнения. Копии с результатами находятся в `reports/notebooks`, графики в `reports/figures`, статистика, контрольные суммы и параметры в `reports/statistics`. Сохраняйте эти файлы локально, в них встречаются исходные тексты. Кеш LaBSE в `data/interim/embeddings` пополняется после каждого блока из 256 уникальных текстов.
 
 ## Ручная проверка
 
@@ -31,7 +31,7 @@ uv run pytest -q
 
 ## Hydra и HY-MT
 
-Общие параметры находятся в [конфигурации Hydra](src/slang_adaptation/conf/config.yaml), правила отбора в [data/audit](src/slang_adaptation/conf/data/audit.yaml), параметры переводчика в [model/hymt](src/slang_adaptation/conf/model/hymt.yaml). В ноутбуках задавайте изменения через список OVERRIDES. В CLI доступны, например, следующие команды.
+Общие параметры находятся в [конфигурации Hydra](configs/config.yaml), правила отбора в [data/audit](configs/data/audit.yaml), параметры переводчика в [model/hymt](configs/model/hymt.yaml). В ноутбуках задавайте изменения через список OVERRIDES. В CLI доступны, например, следующие команды.
 
 ```bash
 uv run slang-adaptation --cfg job --resolve
@@ -42,3 +42,17 @@ uv run python scripts/audit_hymt.py
 Аудит загружает только конфигурацию и токенизатор [HY-MT1.5-1.8B](https://huggingface.co/tencent/HY-MT1.5-1.8B). Ревизия закреплена в Hydra. Вход включает шаблон чата, инструкцию и английский текст. Цель содержит русский ответ и EOS. Из 10 258 тренировочных пар 30 длиннее 512 токенов. Максимум 646. Для проверки выбрана длина 672.
 
 [Ноутбук HY-MT](notebooks/03_hymt_baseline.ipynb) предназначен для будущего запуска на T4. Сначала проверьте применимость [лицензии Tencent](https://huggingface.co/tencent/HY-MT1.5-1.8B/blob/main/License.txt) к региону выполнения. Режим smoke измеряет память одного шага обучения без сохранения весов. После перезапуска ядра model.mode=baseline оценит исходную модель на validation. Для локального теста уменьшенной архитектуры после загрузки токенизатора выполните `uv run --with-requirements requirements-hymt.txt pytest tests/test_hymt.py`.
+
+## DDP и TensorBoard
+
+Для Kaggle подключите корень с `src/`, `configs/`, `requirements-hymt.txt` и `data/processed/`. Файлы ресурсов и версии моделей анализа описаны в [assets.yaml](configs/assets.yaml). На двух T4 режимы smoke и train запускают два процесса через torchrun с NCCL. Каждый процесс хранит свою копию модели. При model.batch_size=2 глобальный батч равен 4. Проверьте пики памяти обеих карт в memory.json. При необходимости задайте model.batch_size=1.
+
+После baseline в новом ядре задайте `OVERRIDES = ["model.mode=train"]`. Адаптер с лучшим validation SacreBLEU и переводы сохраняет процесс 0. Примеры сэмплируются с возвращением из общей последовательности с весами, для каждой карты берутся свои позиции. На валидации каждое предложение обрабатывается один раз. Веса и исходные данные в Git не входят. Ноутбуки EDA с выводами содержат отдельные реплики исходного корпуса.
+
+Открыть журналы можно командой `tensorboard --logdir /kaggle/working/runs`. В step записываются глобальный train loss и норма градиента после снятия масштаба FP16 до клиппинга. В epoch записываются train_loss, val_loss, val_bleu и relative_parameter_change. Оба loss усредняются по токенам ответа. Относительное изменение равно норме L2 разности всех обучаемых параметров LoRA между эпохами, делённой на их предыдущую норму с нижней границей 1e-12. Перед первой эпохой берётся начальный адаптер.
+
+Проверка логики DDP на CPU использует уменьшенную архитектуру и два процесса Gloo. Запускайте после загрузки токенизатора.
+
+```bash
+uv run --with-requirements requirements-hymt.txt python -m torch.distributed.run --standalone --nproc-per-node=2 tests/ddp_check.py
+```
