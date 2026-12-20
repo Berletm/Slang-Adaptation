@@ -66,3 +66,9 @@ uv run --with-requirements requirements-hymt.txt python -m torch.distributed.run
 `model.val_every_n_epochs=5` запускает расчёт validation loss и SacreBLEU на каждой пятой эпохе. `model.save_every_n_epochs=10` независимо сохраняет адаптер и токенизатор в `checkpoint-epoch-XXXX`. Каталог `best` обновляется при улучшении BLEU. Если последняя эпоха не совпала ни с одним интервалом, создаётся `last`. Сохраняются веса LoRA и токенизатор, без состояния оптимизатора. При стандартных пяти эпохах ожидается один замер BLEU и каталог best.
 
 Индикаторы tqdm показывают шаги оптимизатора, расчёт loss и перевод батчей. При DDP вывод идёт с rank 0. После каждой эпохи ноутбук обновляет график. В каталоге запуска сохраняются loss.png и loss.csv, значения validation loss между измерениями остаются пустыми.
+
+## Сравнение переводов
+
+В каждом новом запуске обучения rank 0 дописывает все валидации в один файл `runs/<run_id>/validation.csv`. По одному переводу на строку. Колонки id, source, en, ru, prediction, model, revision, run_id, epoch, checkpoint. Для исходной модели epoch=0 и checkpoint=baseline. Для адаптеров метка вида epoch_05 обозначает состояние на валидации, даже если на этой эпохе не сохранялся отдельный адаптер. Лучший адаптер выбирается по BLEU, номер эпохи записывается в best/epoch.txt.
+
+Для E01 загрузите dist/hymt-e01-epoch15.zip как приватный Dataset и запустите [ноутбук сравнения](notebooks/04_e01_epoch15.ipynb). Архив создаётся через scripts/build_epoch15.py из исходных CSV baseline, arch.zip и локальной validation. В E01_comparison.csv будут baseline, эпохи 5 и 15, в E01_scores.csv — метрики. Новый запуск переводит только эпоху 15. Повторный запуск перезаписывает эти два файла.

@@ -4,7 +4,12 @@ import pandas as pd
 import torch
 from huggingface_hub import snapshot_download
 from tqdm import tqdm
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+from transformers import (
+    AutoConfig,
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    GenerationConfig,
+)
 
 
 def assets(cfg, offline=True):
@@ -114,6 +119,8 @@ def batch(tok, pairs, length, device):
 @torch.inference_mode()
 def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
     batch_size = cfg.batch_size
+    # Reset only sampling controls inherited from Tencent. Keep its repetition penalty.
+    defaults = GenerationConfig()
     tok.padding_side = "left"
     model.eval()
     for start in tqdm(
@@ -132,6 +139,9 @@ def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
             **x,
             max_new_tokens=cfg.max_new_tokens,
             do_sample=False,
+            temperature=defaults.temperature,
+            top_p=defaults.top_p,
+            top_k=defaults.top_k,
             num_beams=1,
             pad_token_id=tok.pad_token_id,
             eos_token_id=tok.eos_token_id,
@@ -141,6 +151,18 @@ def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
         )
 
 
+def translation_rows(df, predictions, cfg, epoch, run_id):
+    """Epoch zero denotes the unadapted base model."""
+    return df[["id", "source", "en", "ru"]].assign(
+        prediction=list(predictions),
+        model=cfg.name,
+        revision=cfg.revision,
+        run_id=run_id,
+        epoch=epoch,
+        checkpoint=f"epoch_{epoch:02d}" if epoch else "baseline",
+    )
+
+
 def evaluate(df, cfg):
     from sacrebleu.metrics import BLEU
 
@@ -148,8 +170,9 @@ def evaluate(df, cfg):
     model = AutoModelForCausalLM.from_pretrained(
         cfg.name, revision=cfg.revision, dtype=torch.float16, device_map={"": 0}
     )
-    result = df[["id", "source", "en", "ru"]].copy()
-    result["prediction"] = list(translate(model, tok, result.en.tolist(), cfg))
+    result = translation_rows(
+        df, translate(model, tok, df.en.tolist(), cfg), cfg, 0, "baseline"
+    )
     return result, metrics(result, BLEU(), cfg)
 
 

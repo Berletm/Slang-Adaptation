@@ -59,7 +59,10 @@ def check():
         dist.broadcast(other, src=0)
         torch.testing.assert_close(params, other, rtol=0, atol=0)
         if not rank:
-            assert pd.read_csv(run / "validation.csv").id.tolist() == [1, 2, 3]
+            table = pd.read_csv(run / "validation.csv")
+            assert len(table) == 6
+            for epoch in (1, 2):
+                assert table.loc[table.epoch == epoch, "id"].tolist() == [1, 2, 3]
             assert len(list((run / cfg.tensorboard_dir).glob("events*"))) == 1
             event = EventAccumulator(str(run / cfg.tensorboard_dir)).Reload()
             for tag in event.Tags()["scalars"]:

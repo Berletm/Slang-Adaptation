@@ -140,6 +140,16 @@ def save_adapter(model, tok, path):
     print("Saved adapter", path, flush=True)
 
 
+def save_validation(run, epoch, val, preds, score, best, model, tok, cfg):
+    path = run / "validation.csv"
+    rows = hymt.translation_rows(val, preds, cfg, epoch, run.name)
+    rows.to_csv(path, mode="a", header=not path.exists(), index=False)
+    if score > best:
+        save_adapter(model, tok, run / "best")
+        (run / "best" / "epoch.txt").write_text(str(epoch))
+    return max(best, score)
+
+
 def plot_losses(run, history):
     from matplotlib.figure import Figure
     from matplotlib.ticker import MaxNLocator
@@ -253,12 +263,9 @@ def fit(model, tok, train, val, cfg, run):
                 if rank == 0:
                     score = BLEU().corpus_score(preds, [val.ru.tolist()]).score
                     values.update(val_loss=valid_loss, val_bleu=score)
-                    if score > best:
-                        best = score
-                        save_adapter(model, tok, run / "best")
-                        val.assign(prediction=preds).to_csv(
-                            run / "validation.csv", index=False
-                        )
+                    best = save_validation(
+                        run, epoch, val, preds, score, best, model, tok, cfg
+                    )
             if rank == 0:
                 if epoch == cfg.epochs and not save and not validate:
                     save_adapter(model, tok, run / "last")
