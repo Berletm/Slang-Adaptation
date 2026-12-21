@@ -71,4 +71,14 @@ uv run --with-requirements requirements-hymt.txt python -m torch.distributed.run
 
 В каждом новом запуске обучения rank 0 дописывает все валидации в один файл `runs/<run_id>/validation.csv`. По одному переводу на строку. Колонки id, source, en, ru, prediction, model, revision, run_id, epoch, checkpoint. Для исходной модели epoch=0 и checkpoint=baseline. Для адаптеров метка вида epoch_05 обозначает состояние на валидации, даже если на этой эпохе не сохранялся отдельный адаптер. Лучший адаптер выбирается по BLEU, номер эпохи записывается в best/epoch.txt.
 
-Для E01 загрузите dist/hymt-e01-checkpoints.zip как приватный Dataset и запустите [ноутбук сравнения](notebooks/04_e01_epoch15.ipynb). Архив создаётся через scripts/build_epoch15.py из исходных CSV baseline, arch.zip и локальной validation. В E01_comparison.csv будут baseline, эпохи 5 и 15, в E01_scores.csv — метрики. Параметр CHECKPOINT выбирает checkpoint-epoch-0005, checkpoint-epoch-0010, checkpoint-epoch-0015 (по умолчанию) или best. Веса базовой HY-MT скачиваются отдельно при запуске. Повторный запуск перезаписывает эти два файла.
+### E01 · независимые входы Kaggle
+
+Для [ноутбука 04](notebooks/04_e01_epoch15.ipynb) подключите три ресурса и вставьте реальные пути в первую ячейку.
+
+1. `SRC_PATH` — корень приватного Slang Adaptation SRC. Загрузите содержимое `dist/slang-adaptation-src.zip` с каталогами src, configs и файлом requirements-hymt.txt. В этом Dataset нет данных и весов.
+2. `DATA_PATH` — корень отдельного приватного Dataset. Загрузите туда единственный файл `dist/e01-data/validation.parquet`. В нём те же 570 пар в исходном порядке и сохранённые переводы baseline и epoch_05. Обычная выборка из data/processed этих переводов не содержит.
+3. `CHECKPOINT_PATH` — непосредственно папка checkpoint-epoch-0015 из Kaggle Models с adapter_config.json и adapter_model.safetensors. Для другой эпохи E01 меняйте только этот путь. Эпоха определяется по SHA-256 весов.
+
+Для локальной подготовки используйте `uv run python scripts/build_epoch15.py`. Флаг `--only src` обновляет код независимо от данных. Флаг `--only data` собирает Parquet из готовой выборки и reports/E01/comparison.csv. Никакая фильтрация или публикация не выполняется.
+
+Нужны одна T4 и интернет для установки зависимостей и загрузки базовой модели. Результаты E01_comparison.csv и E01_scores.csv сохраняются в /kaggle/working и перезаписываются при повторном запуске. Метрики — SacreBLEU и chrF++ по всему validation и каждому источнику.
