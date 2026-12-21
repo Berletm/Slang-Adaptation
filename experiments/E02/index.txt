@@ -1,0 +1,6 @@
+loss.png — Потери на целевой токен
+val_bleu.png — SacreBLEU на валидации
+relative_parameter_change.png — Изменение параметров LoRA за эпоху, %
+train_s.png — Время обучения за эпоху, с
+val_loss_s.png — Время расчёта validation loss, с
+translation_s.png — Время перевода на валидации, с
