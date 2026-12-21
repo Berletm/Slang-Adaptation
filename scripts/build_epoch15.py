@@ -1,4 +1,4 @@
-"""Bundle E01 validation and the last saved adapter for one offline comparison run."""
+"""Bundle E01 validation and all saved adapters for Kaggle comparison."""
 
 import json
 from hashlib import sha256
@@ -9,7 +9,7 @@ import pandas as pd
 from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "dist/hymt-e01-epoch15.zip"
+OUT = ROOT / "dist/hymt-e01-checkpoints.zip"
 RUN = "kaggle/working/runs/20261219-133448-180232/"
 
 
@@ -27,15 +27,27 @@ def build(downloads):
         payload[path.relative_to(ROOT).as_posix()] = path.read_bytes()
     with ZipFile(downloads / "arch.zip") as z:
         cfg = OmegaConf.create(z.read(RUN + "model.yaml").decode())
-        for name in ["adapter_config.json", "adapter_model.safetensors"]:
-            payload["adapter/" + name] = z.read(RUN + "checkpoint-epoch-0015/" + name)
-        if (
-            json.loads(payload["adapter/adapter_config.json"])[
-                "base_model_name_or_path"
-            ]
-            != cfg.name
-        ):
-            raise ValueError("Adapter model mismatch")
+        hashes = {}
+        for folder in [
+            "checkpoint-epoch-0005",
+            "checkpoint-epoch-0010",
+            "checkpoint-epoch-0015",
+            "best",
+        ]:
+            key = "checkpoints/" + folder + "/"
+            for member in z.namelist():
+                if member.startswith(RUN + folder + "/") and not member.endswith("/"):
+                    payload[key + Path(member).name] = z.read(member)
+            if (
+                json.loads(payload[key + "adapter_config.json"])[
+                    "base_model_name_or_path"
+                ]
+                != cfg.name
+            ):
+                raise ValueError(f"Adapter model mismatch: {folder}")
+            hashes[folder] = sha256(
+                payload[key + "adapter_model.safetensors"]
+            ).hexdigest()
         if z.read(RUN + "best/adapter_model.safetensors") != z.read(
             RUN + "checkpoint-epoch-0005/adapter_model.safetensors"
         ):
@@ -46,9 +58,8 @@ def build(downloads):
     info = pd.read_csv(downloads / "hymt_bleu.csv")
     assert info.model.eq(cfg.name).all() and info.revision.eq(cfg.revision).all()
     cfg.mode = "compare"
-    cfg.adapter_sha256 = sha256(
-        payload["adapter/adapter_model.safetensors"]
-    ).hexdigest()
+    cfg.adapter_sha256 = hashes
+    cfg.checkpoint = "checkpoint-epoch-0015"
     payload["configs/model/hymt.yaml"] = OmegaConf.to_yaml(cfg).encode()
     keys = ["id", "source", "en", "ru"]
     df = pd.read_parquet(ROOT / "data/processed/validation.parquet", columns=keys)

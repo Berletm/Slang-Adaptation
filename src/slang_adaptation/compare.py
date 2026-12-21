@@ -1,4 +1,4 @@
-"""Compare the final E01 checkpoint against saved validation predictions."""
+"""Compare a selected E01 checkpoint against saved validation predictions."""
 
 import sys
 from hashlib import sha256
@@ -12,12 +12,12 @@ from . import hymt
 from .config import ROOT, compose_config
 
 
-def scores(df):
+def scores(df, labels):
     from sacrebleu.metrics import BLEU, CHRF
 
     rows = []
     for name, group in [("all", df), *df.groupby("source")]:
-        for label in ["baseline", "epoch_05", "epoch_15"]:
+        for label in labels:
             pred = group[label].tolist()
             ref = [group.ru.tolist()]
             rows.append(
@@ -36,13 +36,20 @@ def main():
     from peft import PeftModel
 
     work = Path(sys.argv[1])
-    cfg = compose_config().model
-    adapter = ROOT / "adapter"
+    cfg = compose_config(*sys.argv[2:]).model
+    folder = cfg.checkpoint
+    if folder not in cfg.adapter_sha256:
+        raise ValueError(f"Unknown checkpoint: {folder}")
+    adapter = ROOT / "checkpoints" / folder
     if (
         sha256((adapter / "adapter_model.safetensors").read_bytes()).hexdigest()
-        != cfg.adapter_sha256
+        != cfg.adapter_sha256[folder]
     ):
-        raise ValueError("Чекпоинт не совпадает с E01 epoch 15")
+        raise ValueError(f"Invalid checkpoint: {folder}")
+    epoch = 5 if folder == "best" else int(folder.rsplit("-", 1)[1])
+    selected = f"epoch_{epoch:02d}"
+    labels = {"baseline": 0, "epoch_05": 5, selected: epoch}
+    print("Selected", folder, flush=True)
     df = pd.read_parquet(ROOT / "validation.parquet")
     if not torch.cuda.is_available():
         raise RuntimeError("Enable GPU")
@@ -58,10 +65,14 @@ def main():
         subset = df.en.iloc[rank :: cfg.world_size].tolist()
         result[rank :: cfg.world_size] = list(
             hymt.translate(
-                model, tok, subset, cfg, desc=f"Epoch 15 · {rank + 1}/{cfg.world_size}"
+                model,
+                tok,
+                subset,
+                cfg,
+                desc=f"Epoch {epoch} · {rank + 1}/{cfg.world_size}",
             )
         )
-    df["epoch_15"] = result
+    df[selected] = result
     work.mkdir(parents=True, exist_ok=True)
     pd.concat(
         [
@@ -72,11 +83,11 @@ def main():
                 epoch,
                 "20261219-133448-180232" if epoch else "baseline",
             )
-            for epoch, label in [(0, "baseline"), (5, "epoch_05"), (15, "epoch_15")]
+            for label, epoch in labels.items()
         ],
         ignore_index=True,
     ).to_csv(work / "E01_comparison.csv", index=False)
-    report = scores(df)
+    report = scores(df, labels)
     report.to_csv(work / "E01_scores.csv", index=False)
     print(report.to_string(index=False))
 
