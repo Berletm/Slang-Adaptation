@@ -11,16 +11,16 @@ import torch
 from omegaconf import OmegaConf
 
 from . import hymt
-from .config import ROOT, compose_config
+from .config import compose_config
 
 
 def main():
-    action, work, *overrides = sys.argv[1:]
+    action, work, data, base_path, *overrides = sys.argv[1:]
     work = Path(work)
     cfg = compose_config(*overrides).model
     if cfg.mode not in {"smoke", "baseline", "train"}:
         raise ValueError(f"Unknown model.mode {cfg.mode}")
-    data = ROOT / "data/processed"
+    data = Path(data)
     if action == "check":
         import pyarrow.parquet as pq
 
@@ -51,7 +51,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     if cfg.mode == "baseline":
         translations, scores = hymt.evaluate(
-            pd.read_parquet(data / "validation.parquet"), cfg
+            pd.read_parquet(data / "validation.parquet"), cfg, base_path
         )
         translations.to_csv(work / "hymt_baseline.csv", index=False)
         scores.to_csv(work / "hymt_bleu.csv", index=False)
@@ -69,6 +69,8 @@ def main():
             "--module",
             "slang_adaptation.worker",
             str(run),
+            str(data),
+            base_path,
             *overrides,
         ],
         check=True,

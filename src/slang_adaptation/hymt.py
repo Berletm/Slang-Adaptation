@@ -95,6 +95,7 @@ def attach(model, cfg):
     )
     if any("lora_" not in k for k, p in model.named_parameters() if p.requires_grad):
         raise RuntimeError("Base model is trainable")
+    model.peft_config["default"].base_model_name_or_path = cfg.name
     return model.train()
 
 
@@ -163,13 +164,18 @@ def translation_rows(df, predictions, cfg, epoch, run_id):
     )
 
 
-def evaluate(df, cfg):
+def load_base(path, device):
+    tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(
+        path, local_files_only=True, dtype=torch.float16, device_map={"": device}
+    )
+    return tok, model
+
+
+def evaluate(df, cfg, base_path):
     from sacrebleu.metrics import BLEU
 
-    tok = AutoTokenizer.from_pretrained(cfg.name, revision=cfg.revision)
-    model = AutoModelForCausalLM.from_pretrained(
-        cfg.name, revision=cfg.revision, dtype=torch.float16, device_map={"": 0}
-    )
+    tok, model = load_base(base_path, 0)
     result = translation_rows(
         df, translate(model, tok, df.en.tolist(), cfg), cfg, 0, "baseline"
     )

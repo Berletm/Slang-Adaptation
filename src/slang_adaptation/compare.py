@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pandas as pd
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from . import hymt
 from .config import compose_config
@@ -42,7 +41,7 @@ def read_inputs(data_path, adapter, cfg):
     missing = set(columns) - set(df.columns)
     if missing:
         raise ValueError(
-            f"DATA_PATH: отсутствуют колонки {sorted(missing)}. Используйте dist/e01-data/validation.parquet"
+            f"DATA_PATH: отсутствуют колонки {sorted(missing)}. Возьмите validation.parquet из slang-adaptation-data.zip"
         )
     df = df[columns]
     if len(df) != 570 or not df.id.is_unique or df.isna().any().any():
@@ -78,6 +77,7 @@ def read_inputs(data_path, adapter, cfg):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--base-model-path", type=Path, required=True)
     parser.add_argument("--data-path", type=Path, required=True)
     parser.add_argument("--checkpoint-path", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
@@ -97,11 +97,10 @@ def main():
     if not torch.cuda.is_available():
         raise RuntimeError("Enable GPU")
     print(torch.cuda.get_device_name(0), cfg.name, cfg.revision, len(df), flush=True)
-    tok = AutoTokenizer.from_pretrained(cfg.name, revision=cfg.revision)
-    base = AutoModelForCausalLM.from_pretrained(
-        cfg.name, revision=cfg.revision, dtype=torch.float16, device_map={"": 0}
+    tok, base = hymt.load_base(args.base_model_path, 0)
+    model = PeftModel.from_pretrained(
+        base, str(adapter), is_trainable=False, local_files_only=True
     )
-    model = PeftModel.from_pretrained(base, str(adapter), is_trainable=False)
     # Recreate validation's rank-strided batches on one GPU, preserving source order.
     result = [""] * len(df)
     for rank in range(cfg.world_size):

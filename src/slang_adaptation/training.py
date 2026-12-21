@@ -135,7 +135,7 @@ def epoch_schedule(epoch, cfg):
 
 
 def save_adapter(model, tok, path):
-    model.save_pretrained(path)
+    model.save_pretrained(path, save_embedding_layers=False)
     tok.save_pretrained(path)
     print("Saved adapter", path, flush=True)
 
