@@ -1,0 +1,6 @@
+D01-f2f54c51710e. D01-recovered.zip SHA-256 694286c1db630df95cb2481612bbe54a845a630021f03f4b43ea00862ebebd3a.
+2999/3000. dvach_original:2039 missing (empty output or reasoning). No metrics.json. Console progress bars: 34.029 s for 32, 4808 s for 2968. Smoke peak sampled 11019 MiB on each GPU. No full-run VRAM time series.
+Run from repository root with V1 EDA artifacts:
+python experiments/D01/score.py ~/Downloads/D01-recovered.zip
+python experiments/D01/analyze.py
+full_ru: no LaBSE truncation on either pair, Cyrillic share among Russian and English letters >= 0.5. slang_full_ru: subset matched by project RU regex. pass: no automatic V1 flags, before manual decisions. digits: identical multiset of standalone decimal sequences where source contains any. No independent thread IDs. Aggregate differences are descriptive, not confidence bounds.
