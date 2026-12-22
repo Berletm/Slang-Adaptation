@@ -1,0 +1,7 @@
+group,version,rows,marked,masked,masked_no_input_star
+all,en_original,7994,447,8,8
+all,en_new,7994,587,112,111
+ru_marker,en_original,1364,270,2,2
+ru_marker,en_new,1364,445,82,82
+no_ru_marker,en_original,6630,177,6,6
+no_ru_marker,en_new,6630,142,30,29
