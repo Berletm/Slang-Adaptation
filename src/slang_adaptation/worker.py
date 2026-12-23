@@ -28,7 +28,9 @@ def main():
             raise ValueError("Check mode and world size")
         torch.manual_seed(cfg.seed)
         torch.cuda.reset_peak_memory_stats(local)
-        tok, base = hymt.load_base(base_path, local)
+        tok, base = hymt.load_base(
+            base_path, local, cfg.precision if cfg.mode == "train" else "fp16"
+        )
         model = hymt.attach(base, cfg)
         if not rank:
             model.print_trainable_parameters()

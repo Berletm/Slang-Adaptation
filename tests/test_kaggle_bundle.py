@@ -24,16 +24,29 @@ def test_kaggle_bundle(tmp_path, monkeypatch, name):
         paths[key] = tmp_path / stem
         with ZipFile(path) as archive:
             if key == "SRC_PATH":
-                for entry in archive.namelist():
-                    assert not entry.startswith("data/")
-                    assert not entry.endswith((".parquet", ".safetensors"))
-                    if entry.endswith(".ipynb"):
-                        assert not any(
-                            c.get("outputs")
-                            for c in json.loads(archive.read(entry))["cells"]
+                expected = {
+                    "README.md",
+                    "pyproject.toml",
+                    "requirements-hymt.txt",
+                    "requirements-d01.txt",
+                    "uv.lock",
+                    ".python-version",
+                }
+                for folder, pattern in (
+                    ("src/slang_adaptation", "*.py"),
+                    ("configs", "*.yaml"),
+                ):
+                    expected.update(
+                        f.relative_to(ROOT).as_posix()
+                        for f in (ROOT / folder).rglob(pattern)
+                        if not any(
+                            part.startswith(".") or part == "__pycache__"
+                            for part in f.relative_to(ROOT).parts
                         )
-                    else:
-                        assert archive.read(entry) == (ROOT / entry).read_bytes()
+                    )
+                assert sorted(archive.namelist()) == sorted(expected)
+                for entry in expected:
+                    assert archive.read(entry) == (ROOT / entry).read_bytes()
             archive.extractall(paths[key])
     paths["CHECKPOINT_PATH"] /= "checkpoint-epoch-0015"
     base = paths["BASE_MODEL_PATH"] = tmp_path / "base"
@@ -60,7 +73,7 @@ def test_kaggle_bundle(tmp_path, monkeypatch, name):
                 ROOT / f"data/processed/{split}.parquet", columns=columns
             ).reset_index(drop=True),
         )
-    notebook = json.loads((paths["SRC_PATH"] / f"notebooks/{name}.ipynb").read_text())
+    notebook = json.loads((ROOT / f"notebooks/{name}.ipynb").read_text())
     cells = [
         compile("".join(c["source"]), "notebook", "exec")
         for c in notebook["cells"]

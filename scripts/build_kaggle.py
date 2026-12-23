@@ -1,7 +1,6 @@
 """Prepare independent private Kaggle inputs from local artifacts."""
 
 import argparse
-import json
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -18,41 +17,33 @@ def build_src():
         ROOT / name
         for name in (
             "requirements-hymt.txt",
+            "requirements-d01.txt",
             "pyproject.toml",
             "uv.lock",
             "README.md",
             ".python-version",
         )
     ]
-    for folder, pattern in (
-        ("src", "*.py"),
-        ("configs", "*.yaml"),
-        ("scripts", "*.py"),
-        ("tests", "*.py"),
-        ("notebooks", "*.ipynb"),
-    ):
+    for folder, pattern in (("src/slang_adaptation", "*.py"), ("configs", "*.yaml")):
         files.extend(
             sorted(
                 f
                 for f in (ROOT / folder).rglob(pattern)
-                if ".ipynb_checkpoints" not in f.parts
+                if not any(
+                    part.startswith(".") or part == "__pycache__"
+                    for part in f.relative_to(ROOT).parts
+                )
             )
         )
     path = OUT / "slang-adaptation-src.zip"
     path.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(path, "w") as archive:
         for file in files:
-            content = file.read_bytes()
-            if file.suffix == ".ipynb":
-                notebook = json.loads(content)
-                notebook["metadata"].pop("widgets", None)
-                for cell in notebook["cells"]:
-                    if cell["cell_type"] == "code":
-                        cell.update(outputs=[], execution_count=None)
-                content = json.dumps(notebook, ensure_ascii=False, indent=1).encode()
+            if file.is_symlink() or file.resolve() != file:
+                raise ValueError(f"Unexpected symlink in SRC: {file}")
             archive.writestr(
                 ZipInfo(file.relative_to(ROOT).as_posix()),
-                content,
+                file.read_bytes(),
                 compress_type=ZIP_DEFLATED,
             )
     print(path)

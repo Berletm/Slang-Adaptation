@@ -22,6 +22,7 @@ def main():
         raise ValueError(f"Unknown model.mode {cfg.mode}")
     data = Path(data)
     if action == "check":
+        print(OmegaConf.to_yaml(cfg, resolve=True), flush=True)
         import pyarrow.parquet as pq
 
         from . import worker

@@ -143,7 +143,7 @@ def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
             temperature=defaults.temperature,
             top_p=defaults.top_p,
             top_k=defaults.top_k,
-            num_beams=1,
+            num_beams=cfg.get("num_beams", 1),
             pad_token_id=tok.pad_token_id,
             eos_token_id=tok.eos_token_id,
         )
@@ -164,10 +164,13 @@ def translation_rows(df, predictions, cfg, epoch, run_id):
     )
 
 
-def load_base(path, device):
+def load_base(path, device, precision="fp16"):
     tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(
-        path, local_files_only=True, dtype=torch.float16, device_map={"": device}
+        path,
+        local_files_only=True,
+        dtype={"fp16": torch.float16, "fp32": torch.float32}[precision],
+        device_map={"": device},
     )
     return tok, model
 

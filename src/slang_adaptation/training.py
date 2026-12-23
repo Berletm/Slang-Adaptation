@@ -179,6 +179,24 @@ def plot_losses(run, history):
     print(f"LOSS_PLOT={run / 'loss.png'}", flush=True)
 
 
+def make_schedule(opt, cfg, steps):
+    from transformers import get_scheduler
+
+    if cfg.scheduler == "constant" and not cfg.warmup_steps:
+        return None
+    if not 0 <= cfg.warmup_steps < steps:
+        raise ValueError(f"warmup_steps must be in [0, {steps})")
+    name = "constant_with_warmup" if cfg.scheduler == "constant" else cfg.scheduler
+    kwargs = {"num_cycles": cfg.num_cycles} if name == "cosine_with_restarts" else {}
+    return get_scheduler(
+        name,
+        opt,
+        num_warmup_steps=cfg.warmup_steps,
+        num_training_steps=steps,
+        scheduler_specific_kwargs=kwargs,
+    )
+
+
 def fit(model, tok, train, val, cfg, run):
     from sacrebleu.metrics import BLEU
     from torch.utils.tensorboard import SummaryWriter
@@ -197,13 +215,22 @@ def fit(model, tok, train, val, cfg, run):
     torch.manual_seed(cfg.seed + rank)
     device = model.device
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=cfg.learning_rate)
+    optimizer = {"adamw": torch.optim.AdamW, "adam": torch.optim.Adam}[cfg.optimizer]
+    opt = optimizer(params, lr=cfg.learning_rate)
     scaler = torch.amp.GradScaler(
-        "cuda", init_scale=128.0, enabled=device.type == "cuda"
+        "cuda",
+        init_scale=128.0,
+        enabled=device.type == "cuda" and cfg.precision == "fp16",
     )
     pairs = list(hymt.encode_pairs(tok, train, cfg))
     valid = list(hymt.encode_pairs(tok, val, cfg))
     weights = torch.tensor(train.sample_weight.to_numpy(), dtype=torch.float64)
+    effective = world * cfg.batch_size * cfg.gradient_accumulation_steps
+    schedule = make_schedule(
+        opt, cfg, cfg.epochs * ceil(round(weights.sum().item()) / effective)
+    )
+    val_cfg = OmegaConf.create(OmegaConf.to_container(cfg, resolve=True))
+    val_cfg.batch_size = cfg.val_batch_size
     previous = snapshot(model)
     step = 0
     best = -1
@@ -229,6 +256,8 @@ def fit(model, tok, train, val, cfg, run):
             )
             for window in progress:
                 loss, norm, count = update(wrapped, window, opt, scaler, cfg)
+                if schedule is not None:
+                    schedule.step()
                 step += 1
                 if writer:
                     writer.add_scalar("step/train_loss", loss, step)
@@ -250,8 +279,8 @@ def fit(model, tok, train, val, cfg, run):
                 valid_loss = validation_loss(
                     model,
                     tqdm(
-                        batches(tok, valid, indices, cfg, device),
-                        total=ceil(len(indices) / cfg.batch_size),
+                        batches(tok, valid, indices, val_cfg, device),
+                        total=ceil(len(indices) / val_cfg.batch_size),
                         desc=f"Validation {epoch}/{cfg.epochs} · loss",
                         unit="batch",
                         disable=rank != 0,
@@ -259,7 +288,7 @@ def fit(model, tok, train, val, cfg, run):
                     ),
                     scaler.is_enabled(),
                 )
-                preds = predictions(model, tok, val, cfg, rank, world)
+                preds = predictions(model, tok, val, val_cfg, rank, world)
                 if rank == 0:
                     score = BLEU().corpus_score(preds, [val.ru.tolist()]).score
                     values.update(val_loss=valid_loss, val_bleu=score)
@@ -269,6 +298,21 @@ def fit(model, tok, train, val, cfg, run):
             if rank == 0:
                 if epoch == cfg.epochs and not save and not validate:
                     save_adapter(model, tok, run / "last")
+                metrics = run / "metrics.csv"
+                with metrics.open("a", newline="", encoding="utf-8") as file:
+                    writer_csv = csv.DictWriter(
+                        file,
+                        fieldnames=[
+                            "epoch",
+                            "train_loss",
+                            "relative_parameter_change",
+                            "val_loss",
+                            "val_bleu",
+                        ],
+                    )
+                    if epoch == 1:
+                        writer_csv.writeheader()
+                    writer_csv.writerow({"epoch": epoch, **values})
                 for tag, value in values.items():
                     writer.add_scalar("epoch/" + tag, value, epoch)
                 writer.flush()
