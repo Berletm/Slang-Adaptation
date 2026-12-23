@@ -1,9 +1,0 @@
-D02-56fdce8fb467 / dvach_extended / RU to EN. Reproduce from repository root with the archived inputs and local V1 EDA artifacts:
-export HF_HUB_OFFLINE=1
-.venv/bin/python -B experiments/D02/score.py ~/Downloads/D02-56fdce8fb467.incomplete.zip ~/Downloads/progress.jsonl
-.venv/bin/python -B experiments/D02/blind.py ~/Downloads/D02-56fdce8fb467.incomplete.zip
-.venv/bin/python -B experiments/D02/style.py ~/Downloads/D02-56fdce8fb467.incomplete.zip
-.venv/bin/python -B experiments/D02/analyze.py
-Private exports in reports/D02. Inputs unmodified. Version and configuration in generation_config.yaml, inputs.sha256. Old translation system unverified. External progress is the first 4670 successful records and matches the archived prefix. Do not concatenate the two logs.
-LaBSE uses the cached sentence-transformers/LaBSE at 836121a0533e5664b21c7aacc5d22951f2b8b25b. D01 and D02 use the same generator/settings on distinct corpora. D02 uses the same V1 thresholds and reference sources for quality flags. Paired comparisons restrict to 7994 completed rows. full_ru excludes LaBSE truncation on any side and Cyrillic shares below 50% of RU/EN letters. slang_full_ru uses the project profanity regex. digits measures exact multiset equality of standalone digit runs, not semantic equivalence. Review list is a triage queue, not a list of confirmed errors.
-Spot check: 30 distinct train texts of length 35–120 characters selected with seed 42, evenly split by the RU lexicon. Assistant compared meaning with shuffled columns before reading the mapping. X = both unusable, ? = ambiguous. Preferences are relative. Not a representative human study. Thread IDs unavailable, row-wise independence cannot be assumed. No estimates of downstream translation BLEU.

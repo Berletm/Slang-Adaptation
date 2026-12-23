@@ -218,3 +218,6 @@ pyrightconfig.json
 /.cache/
 .venv
 MASTER.md
+/experiments/
+.env.*
+/kaggle.json

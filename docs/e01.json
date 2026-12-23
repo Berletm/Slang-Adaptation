@@ -1,0 +1,48 @@
+{
+  "archive": "slang-adaptation-data.zip",
+  "sha256": "18eb999bdb02f02f71f3995e2b30325f60c9a3e6f12495423e845eaa1c9dd65e",
+  "sources": {
+    "dvach_original": "brltmxm/2chparallel",
+    "dvach_extended": "brltmxm/parallel-2ch-extended-dataset",
+    "opensubtitles": "brltmxm/opensubtitles-toxic-slang-filtered-dataset"
+  },
+  "files": {
+    "train.parquet": {
+      "bytes": 2413042,
+      "sha256": "472db4c52dda90238f01ace35a6f9fb8f6b76cdb31c7f8479991b3179c071177",
+      "rows": 10258,
+      "columns": {
+        "id": "str",
+        "source": "str",
+        "en": "str",
+        "ru": "str",
+        "sample_weight": "float64"
+      },
+      "sources": {
+        "dvach_extended": 5035,
+        "opensubtitles": 3093,
+        "dvach_original": 2130
+      },
+      "ordered_ids_sha256": "dad3166196b7da9bd428f828b2ee8aa49acaac4246e9b5ae3548ae741f2f29a0"
+    },
+    "validation.parquet": {
+      "bytes": 292779,
+      "sha256": "bdb62ed55617ec7d39e33a4796f7b94b4f886f7cbe666967eb499da62078408d",
+      "rows": 570,
+      "columns": {
+        "id": "str",
+        "source": "str",
+        "en": "str",
+        "ru": "str",
+        "baseline": "str",
+        "epoch_05": "str"
+      },
+      "sources": {
+        "dvach_extended": 280,
+        "opensubtitles": 172,
+        "dvach_original": 118
+      },
+      "ordered_ids_sha256": "bf78f386f8b67d29c96d351beb4599101567c8bf75d17dcfd49ea7e36088c39d"
+    }
+  }
+}
