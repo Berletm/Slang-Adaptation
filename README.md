@@ -1,5 +1,9 @@
 # Slang Adaptation
 
+<p align="center">
+  <img src="assets/slang-adaptation-banner.png" alt="Slang Adaptation" width="560">
+</p>
+
 [HY-MT1.5-1.8B](https://huggingface.co/tencent/HY-MT1.5-1.8B) с адаптером LoRA переводит разговорный английский на русский. Задача в том, чтобы сохранить смысл реплики и её тон, от дружеской подколки до грубой ссоры.
 
 ## Оценка на тестовой выборке
