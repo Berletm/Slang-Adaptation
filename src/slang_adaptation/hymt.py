@@ -1,7 +1,11 @@
 """HY-MT translation template, length audit and one-device LoRA feasibility check."""
 
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+
 import pandas as pd
 import torch
+import torch.distributed as dist
 from huggingface_hub import snapshot_download
 from tqdm import tqdm
 from transformers import (
@@ -121,7 +125,11 @@ def batch(tok, pairs, length, device):
 def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
     batch_size = cfg.batch_size
     # Reset only sampling controls inherited from Tencent. Keep its repetition penalty.
+    generation = deepcopy(model.generation_config)
     defaults = GenerationConfig()
+    for field in ("temperature", "top_p", "top_k"):
+        setattr(generation, field, getattr(defaults, field))
+    generation.do_sample = False
     tok.padding_side = "left"
     model.eval()
     for start in tqdm(
@@ -139,10 +147,7 @@ def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
         y = model.generate(
             **x,
             max_new_tokens=cfg.max_new_tokens,
-            do_sample=False,
-            temperature=defaults.temperature,
-            top_p=defaults.top_p,
-            top_k=defaults.top_k,
+            generation_config=generation,
             num_beams=cfg.get("num_beams", 1),
             pad_token_id=tok.pad_token_id,
             eos_token_id=tok.eos_token_id,
@@ -150,6 +155,74 @@ def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
         yield from tok.batch_decode(
             y[:, x.input_ids.shape[1] :], skip_special_tokens=True
         )
+
+
+def merge_predictions(shards, size):
+    """Restore positional order, including repeated texts and non-range indices."""
+    ordered = [None] * size
+    for shard in shards:
+        for index, prediction in shard:
+            if not 0 <= index < size or ordered[index] is not None:
+                raise ValueError(f"Invalid or duplicate prediction index {index}")
+            if not isinstance(prediction, str):
+                raise TypeError(f"Invalid prediction at {index}")
+            ordered[index] = prediction
+    if None in ordered:
+        raise ValueError(f"Missing prediction at {ordered.index(None)}")
+    return ordered
+
+
+def _inference_copy(model, device):
+    # Copy tensors directly to the spare GPU, without doubling memory on the
+    # training GPU. Memoization preserves tied weights and bound PEFT methods.
+    memo = {id(t): t.detach().to(device) for t in model.buffers()}
+    for p in model.parameters():
+        memo[id(p)] = torch.nn.Parameter(p.detach().to(device), requires_grad=False)
+    return deepcopy(model, memo)
+
+
+def parallel_predictions(model, tok, df, cfg, *, desc, rank=0, world=1):
+    """One strided shard per visible device on a single host, even outside DDP."""
+    count = (
+        max(world, torch.cuda.device_count()) if model.device.type == "cuda" else world
+    )
+    devices = range(rank, count, world)
+    model.eval()
+    # Finish copying before generate mutates tokenizer or PEFT state.
+    replicas = {rank: (model, tok)}
+    for device in devices[1:]:
+        if device < len(df):
+            replicas[device] = (
+                _inference_copy(model, torch.device("cuda", device)),
+                deepcopy(tok),
+            )
+
+    def generate(device):
+        positions = range(device, len(df), count)
+        if not positions:
+            return []
+        replica, tokenizer = replicas[device]
+        texts = df.en.iloc[device::count].tolist()
+        decoded = translate(
+            replica, tokenizer, texts, cfg, desc=desc, show_progress=device == 0
+        )
+        return list(zip(positions, decoded, strict=True))
+
+    if len(devices) == 1:
+        local = generate(rank)
+    else:
+
+        def on_device(device):
+            with torch.cuda.device(device):
+                return generate(device)
+
+        with ThreadPoolExecutor(max_workers=len(devices)) as pool:
+            local = [pair for shard in pool.map(on_device, devices) for pair in shard]
+    if world == 1:
+        return merge_predictions([local], len(df))
+    shards = [None] * world
+    dist.all_gather_object(shards, local)
+    return merge_predictions(shards, len(df))
 
 
 def translation_rows(df, predictions, cfg, epoch, run_id):
@@ -180,7 +253,11 @@ def evaluate(df, cfg, base_path):
 
     tok, model = load_base(base_path, 0)
     result = translation_rows(
-        df, translate(model, tok, df.en.tolist(), cfg), cfg, 0, "baseline"
+        df,
+        parallel_predictions(model, tok, df, cfg, desc="Baseline"),
+        cfg,
+        0,
+        "baseline",
     )
     return result, metrics(result, BLEU(), cfg)
 

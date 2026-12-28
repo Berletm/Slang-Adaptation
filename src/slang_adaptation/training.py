@@ -108,21 +108,9 @@ def wrap(model):
 
 
 def predictions(model, tok, val, cfg, rank, world):
-    local = list(
-        hymt.translate(
-            model,
-            tok,
-            val.en.iloc[rank::world].tolist(),
-            cfg,
-            desc="Validation · translation",
-            show_progress=rank == 0,
-        )
+    return hymt.parallel_predictions(
+        model, tok, val, cfg, desc="Validation · translation", rank=rank, world=world
     )
-    if world == 1:
-        return local
-    shards = [None] * world
-    dist.all_gather_object(shards, local)
-    return [shards[i % world][i // world] for i in range(len(val))]
 
 
 def epoch_schedule(epoch, cfg):

@@ -101,20 +101,9 @@ def main():
     model = PeftModel.from_pretrained(
         base, str(adapter), is_trainable=False, local_files_only=True
     )
-    # Recreate validation's rank-strided batches on one GPU, preserving source order.
-    result = [""] * len(df)
-    for rank in range(cfg.world_size):
-        subset = df.en.iloc[rank :: cfg.world_size].tolist()
-        result[rank :: cfg.world_size] = list(
-            hymt.translate(
-                model,
-                tok,
-                subset,
-                cfg,
-                desc=f"Epoch {epoch} · {rank + 1}/{cfg.world_size}",
-            )
-        )
-    df[selected] = result
+    df[selected] = hymt.parallel_predictions(
+        model, tok, df, cfg, desc=f"Epoch {epoch}"
+    )
     work.mkdir(parents=True, exist_ok=True)
     pd.concat(
         [
