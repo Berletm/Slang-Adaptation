@@ -1,4 +1,4 @@
-"""Run with torchrun --standalone --nproc-per-node=2 tests/ddp_check.py."""
+# Run with torchrun --standalone --nproc-per-node=2 tests/ddp_check.py.
 
 import tempfile
 from pathlib import Path
@@ -42,6 +42,7 @@ def check():
     val = pd.DataFrame(
         {
             "id": [1, 2, 3],
+            "source": ["demo"] * 3,
             "en": ["Test", "Hello", "A longer sentence"],
             "ru": ["Тест", "Привет", "Предложение подлиннее"],
         }
@@ -61,6 +62,7 @@ def check():
         if not rank:
             table = pd.read_csv(run / "validation.csv")
             assert len(table) == 6
+            assert table.source.tolist() == ["demo"] * 6
             for epoch in (1, 2):
                 assert table.loc[table.epoch == epoch, "id"].tolist() == [1, 2, 3]
             assert len(list((run / cfg.tensorboard_dir).glob("events*"))) == 1

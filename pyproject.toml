@@ -1,15 +1,26 @@
 [project]
 name = "slang-adaptation"
 version = "0.1.0"
-description = "Add your description here"
+description = "LoRA adaptation of HY-MT for English-to-Russian translation of slang and informal dialogue"
 readme = "README.md"
 authors = [
-    { name = "Berlet Maxim", email = "berletmaximq@gmail.com" }
+    { name = "Berlet Maxim" }
+]
+keywords = ["machine-translation", "russian", "lora", "nlp", "slang"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Natural Language :: English",
+    "Natural Language :: Russian",
 ]
 requires-python = ">=3.12"
 dependencies = [
     "hydra-core==1.3.2",
 ]
+
+[project.urls]
+Repository = "https://github.com/Berletm/Slang-Adaptation"
+Issues = "https://github.com/Berletm/Slang-Adaptation/issues"
 
 [project.scripts]
 slang-adaptation = "slang_adaptation:main"
@@ -20,7 +31,29 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = ["pytest", "ipykernel", "nbconvert", "ruff"]
-analysis = ["networkx", "pandas", "numpy", "pyarrow", "matplotlib", "seaborn", "transformers<5", "sentencepiece", "sacremoses", "sentence-transformers<6", "torch", "tqdm"]
+analysis = [
+    "networkx", "pandas", "numpy", "pyarrow", "matplotlib", "seaborn",
+    "transformers<5", "sentencepiece", "sacremoses", "sentence-transformers<6",
+    "torch", "tqdm",
+]
+d01 = [
+    "hydra-core==1.3.2",
+    "huggingface-hub==0.36.0",
+    "tqdm>=4.66",
+    "wrapt",
+]
+hymt = [
+    "transformers==4.57.6",
+    "peft==0.18.0",
+    "accelerate==1.12.0",
+    "sacrebleu==2.5.1",
+    "hydra-core==1.3.2",
+    "tensorboard==2.20.0",
+    "pandas>=2",
+    "pyarrow>=14",
+    "tqdm>=4.66",
+    "matplotlib>=3.8",
+]
 
 [tool.uv]
 default-groups = ["dev", "analysis"]

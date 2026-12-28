@@ -1,5 +1,3 @@
-"""Prepare the private Kaggle model and complete dataset without touching E03 inputs."""
-
 import argparse
 import json
 from hashlib import sha256

@@ -1,5 +1,3 @@
-"""Run inside the temporary GPU environment, including baseline inference."""
-
 import os
 import subprocess
 import sys

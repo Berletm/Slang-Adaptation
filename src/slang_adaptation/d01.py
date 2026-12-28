@@ -1,4 +1,4 @@
-"""RU to EN. One pinned llama-server per GPU, sharing one queue of original comments."""
+# One pinned llama-server per GPU, sharing one queue of original comments.
 
 import argparse
 import csv

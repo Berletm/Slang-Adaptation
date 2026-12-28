@@ -1,5 +1,3 @@
-"""Cache only the Marian tokenizer and LaBSE inference files."""
-
 import json
 from pathlib import Path
 

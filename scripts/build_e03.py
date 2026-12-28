@@ -1,5 +1,3 @@
-"""Build E03 offline from parallel-v3 and the original local E01 splits."""
-
 import json
 from hashlib import sha256
 from zipfile import ZIP_DEFLATED, ZipFile

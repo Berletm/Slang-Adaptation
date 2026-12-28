@@ -1,5 +1,3 @@
-"""Offline baseline and LoRA comparison on a selected parallel split."""
-
 import argparse
 import json
 from hashlib import sha256

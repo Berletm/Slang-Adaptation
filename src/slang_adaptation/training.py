@@ -1,5 +1,3 @@
-"""Distributed LoRA training with token-weighted losses and TensorBoard."""
-
 import csv
 from contextlib import nullcontext
 from itertools import batched

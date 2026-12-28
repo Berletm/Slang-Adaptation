@@ -204,3 +204,17 @@ def test_hydra_overrides():
     assert cfg.data.subtitle_weight == 3
     assert cfg.model.lora.rank == 8
     assert compose_config().model.lora.rank == 16
+
+
+def test_final_split_manifest():
+    import json
+    from hashlib import sha256
+
+    root = ROOT / "data/e03"
+    manifest = json.loads((root / "manifest.json").read_text())
+    sizes = {"train": 25759, "validation": 1140, "test": 1140}
+    assert {k: v["rows"] for k, v in manifest["splits"].items()} == sizes
+    for name in sizes:
+        path = root / f"{name}.parquet"
+        if path.exists():
+            assert sha256(path.read_bytes()).hexdigest() == manifest["splits"][name]["sha256"]

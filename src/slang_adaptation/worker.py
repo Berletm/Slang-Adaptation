@@ -1,5 +1,3 @@
-"""Entrypoint for torchrun on a single Kaggle host."""
-
 import json
 import os
 import sys

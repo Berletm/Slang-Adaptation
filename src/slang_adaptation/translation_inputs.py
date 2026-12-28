@@ -1,5 +1,3 @@
-"""Standard-library preflight shared by the Kaggle notebook and translation CLI."""
-
 import csv
 from pathlib import Path
 

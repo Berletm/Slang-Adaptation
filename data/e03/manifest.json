@@ -1,0 +1,50 @@
+{
+  "subtitle_weight": 1,
+  "dataset": "E03",
+  "split_version": "expanded-v2",
+  "seed": 42,
+  "eligible_rows": 16455,
+  "core_rows_per_split": 570,
+  "max_length": 672,
+  "parallel_sha256": "eb371c784cb3200358ea8259677751c78d72e6829076786094be33752dda08fa",
+  "excluded": {
+    "over_limit": 627,
+    "validation": 399,
+    "test": 398
+  },
+  "splits": {
+    "train": {
+      "rows": 25759,
+      "sources": {
+        "pikabu_2ch": 13085,
+        "dvach_extended": 6948,
+        "opensubtitles": 3093,
+        "dvach_original": 2633
+      },
+      "sha256": "3da626c822be47b08fb31e34a9cd962e0598a8ad8f03752317fa087ea04a5be1",
+      "max_tokens": 672
+    },
+    "validation": {
+      "rows": 1140,
+      "sources": {
+        "pikabu_2ch": 470,
+        "dvach_extended": 352,
+        "opensubtitles": 172,
+        "dvach_original": 146
+      },
+      "sha256": "9eac5224b14375b254c3373f7db3e5f7e00ed0421b1faf348d713ae24eb94c1b",
+      "max_tokens": 667
+    },
+    "test": {
+      "rows": 1140,
+      "sources": {
+        "pikabu_2ch": 486,
+        "dvach_extended": 350,
+        "opensubtitles": 172,
+        "dvach_original": 132
+      },
+      "sha256": "85ee53f85992d80a115fb7e0b2f27561caa96e3001a3bc25bc5d974d687b86e7",
+      "max_tokens": 663
+    }
+  }
+}

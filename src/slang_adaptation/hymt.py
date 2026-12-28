@@ -1,5 +1,3 @@
-"""HY-MT translation template, length audit and one-device LoRA feasibility check."""
-
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 
@@ -122,7 +120,9 @@ def batch(tok, pairs, length, device):
 
 
 @torch.inference_mode()
-def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
+def translate(
+    model, tok, texts, cfg, *, desc="Baseline", show_progress=True, require_eos=False
+):
     batch_size = cfg.batch_size
     # Reset only sampling controls inherited from Tencent. Keep its repetition penalty.
     generation = deepcopy(model.generation_config)
@@ -152,6 +152,13 @@ def translate(model, tok, texts, cfg, *, desc="Baseline", show_progress=True):
             pad_token_id=tok.pad_token_id,
             eos_token_id=tok.eos_token_id,
         )
+        if (
+            require_eos
+            and not (y[:, x.input_ids.shape[1] :] == tok.eos_token_id).any(dim=1).all()
+        ):
+            raise RuntimeError(
+                f"Генерация не завершена в батче {start + 1}. Увеличьте MAX_NEW_TOKENS."
+            )
         yield from tok.batch_decode(
             y[:, x.input_ids.shape[1] :], skip_special_tokens=True
         )

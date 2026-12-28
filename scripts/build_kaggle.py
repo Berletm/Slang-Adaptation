@@ -1,5 +1,3 @@
-"""Prepare independent private Kaggle inputs from local artifacts."""
-
 import argparse
 from hashlib import sha256
 from pathlib import Path
@@ -16,8 +14,6 @@ def build_src():
     files = [
         ROOT / name
         for name in (
-            "requirements-hymt.txt",
-            "requirements-d01.txt",
             "pyproject.toml",
             "uv.lock",
             "README.md",

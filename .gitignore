@@ -213,7 +213,10 @@ pyrightconfig.json
 # Custom rules (everything added below won't be overriden by 'Generate .gitignore File' if you use 'Update' option)
 
 
-/data/
+/data/*
+!/data/e03/
+/data/e03/*
+!/data/e03/manifest.json
 /reports/
 /.cache/
 .venv
@@ -221,3 +224,27 @@ MASTER.md
 /experiments/
 .env.*
 /kaggle.json
+
+# Local runs, exports and credentials
+/logs/
+/outputs/
+/multirun/
+/runs/
+/checkpoints/
+/models/
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.zip
+events.out.tfevents.*
+/.aws/
+/.kaggle/
+/secrets/
+
+# Retired local entry points
+/scripts/build_epoch15.py
+/scripts/run_notebooks.py
+/notebooks/04_e01_epoch15.ipynb
+/notebooks/05_e02_train.ipynb

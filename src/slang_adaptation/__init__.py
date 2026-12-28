@@ -1,5 +1,3 @@
-"""Local analysis of English–Russian parallel data."""
-
 import hydra
 from omegaconf import DictConfig
 

@@ -17,6 +17,7 @@ def test_tiny_hymt(tmp_path):
     tok = AutoTokenizer.from_pretrained(path)
     df = pd.DataFrame(
         {
+            "id": ["x:1", "y:1"],
             "en": ["Hello", "Where did my phone go?"],
             "ru": ["Привет", "Куда делся мой телефон?"],
             "source": ["x", "y"],
@@ -77,4 +78,5 @@ def test_tiny_hymt(tmp_path):
     assert (run / "checkpoint-epoch-0001/adapter_config.json").exists()
     assert (run / "checkpoint-epoch-0002/adapter_config.json").exists()
     assert (run / "loss.png").is_file()
+    assert pd.read_csv(run / "validation.csv").id.tolist() == df.id.tolist()
     assert pd.read_csv(run / "loss.csv").val_loss.isna().tolist() == [True, False]

@@ -1,5 +1,3 @@
-"""Verify the private E01 archive and restore only the two pinned Parquet files."""
-
 import argparse
 import json
 from hashlib import sha256
@@ -10,8 +8,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    manifest = json.loads((ROOT / "docs/e01.json").read_text(encoding="utf-8"))
-    parser = argparse.ArgumentParser(description=__doc__)
+    manifest = json.loads((ROOT / "configs/manifests/original.json").read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(
+        description="Verify the private E01 archive and restore only the two pinned Parquet files."
+    )
     parser.add_argument(
         "archive", type=Path, nargs="?", default=ROOT / "dist" / manifest["archive"]
     )

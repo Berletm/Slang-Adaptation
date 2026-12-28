@@ -1,5 +1,3 @@
-"""Measure prompt and target lengths using only HY-MT tokenizer files."""
-
 import pandas as pd
 
 from slang_adaptation.config import compose_config
